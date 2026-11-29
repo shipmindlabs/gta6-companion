@@ -44,8 +44,11 @@ cheat facts are in the repository:
 - `src/search.ts` - `search(query, data, options?)` over missions, requirements
   and cheats, with one typo per word tolerated and spoilers left out on
   request.
+- `src/export.ts` - `exportChecklist(progress, data, options)`, a printable
+  checklist of the missions and the 100% requirements, as Markdown or as
+  RFC 4180 CSV.
 - `src/cli.ts` - the `gta6` command: `left`, `status`, `done`, `undo`, `set`,
-  `missions` and `search`.
+  `missions`, `search` and `export`.
 - `src/mcp/server.ts` - the `gta6-mcp` command: a Model Context Protocol server
   over stdio with four read tools and three write tools over the same progress
   file, or read-only when started with `--read-only`.
@@ -56,9 +59,9 @@ cheat facts are in the repository:
   matter and the `gta6` commands the skill names.
 - `src/index.ts` - public entry point.
 - `test/validate.test.ts`, `test/data.test.ts`, `test/progress.test.ts`,
-  `test/cheats.test.ts`, `test/search.test.ts`, `test/cli.test.ts`,
-  `test/mcp.test.ts`, `test/docs.test.ts` and `test/skillcheck.test.ts` - tests,
-  run with `npm test` on Node >= 22.18.
+  `test/cheats.test.ts`, `test/search.test.ts`, `test/export.test.ts`,
+  `test/cli.test.ts`, `test/mcp.test.ts`, `test/docs.test.ts` and
+  `test/skillcheck.test.ts` - tests, run with `npm test` on Node >= 22.18.
 
 ## Usage
 
@@ -108,6 +111,7 @@ is no build step: `npx gta6 left`, or `npm link` once and then `gta6 left`.
 | `gta6 set <requirement-id> <n>` | records how many of a requirement you have |
 | `gta6 missions [chapter]` | lists missions, all of them or one chapter |
 | `gta6 search <words>` | finds a mission, requirement or cheat by name |
+| `gta6 export` | prints a printable checklist, as Markdown or as CSV |
 
 ```sh
 gta6 done ch1-prologue
@@ -115,6 +119,7 @@ gta6 done "Gone Fishing"
 gta6 set card-sets 9
 gta6 missions 2 --spoilers
 gta6 search cartel heist --spoilers
+gta6 export --format csv --out checklist.csv
 gta6 status --file ~/gta6.json
 ```
 
@@ -339,6 +344,44 @@ missions past it. An empty, blank or punctuation-only query returns `[]`.
 `gta6 search <words>` passes the index of the next unfinished mission as the
 `spoilerLimit`, so a search cannot name a title you have not reached yet;
 `--spoilers` searches the whole story.
+
+## Printable checklist
+
+`src/export.ts` holds `exportChecklist(progress, data, options)`, which turns a
+progress document into a checklist you can print or open in a spreadsheet.
+`gta6 export` is the same function from the command line, writing to stdout
+unless `--out <path>` names a file.
+
+```sh
+gta6 export > checklist.md
+gta6 export --format csv --out checklist.csv
+gta6 export --spoilers --out checklist.md
+```
+
+Markdown is one section per chapter with a task list, `- [x] Gone Fishing`,
+followed by a table of the 100% requirements with their have, needed and total
+counts. CSV is RFC 4180: the header row is
+`kind,group,number,item,id,done,have,needed,total`, lines end with CRLF, and a
+field is quoted when it holds a comma, a quote or a newline, so `Vice City,
+Baby` and `Twist Wrist, Smash, Grab` survive a round trip. A cell that starts
+with `=`, `+`, `-` or `@` is written with a leading apostrophe, so a title
+cannot be read as a formula by a spreadsheet.
+
+Mission titles are spoilers here too: without `--spoilers` the titles of
+missions past the next unfinished one are replaced by their position, `Chapter
+1, mission 3`, and their id is left out of the CSV, so a checklist can be
+printed without reading ahead.
+
+```ts
+import { exportChecklist } from "gta6-companion";
+
+exportChecklist(progress, data, { format: "markdown" });
+exportChecklist(progress, data, { format: "csv", spoilers: true });
+```
+
+`--format` takes `md` or `markdown` and `csv`; anything else exits with code 2
+and lists the formats it knows. A file that cannot be written exits with code 1
+and leaves whatever was there alone.
 
 ## GTA 6 mission list
 
