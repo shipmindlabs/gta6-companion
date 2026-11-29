@@ -32,8 +32,13 @@ once and then `gta6 left`.
 | `gta6 set <requirement-id> <n>` | records how many of a requirement the player has |
 | `gta6 missions [chapter]` | lists missions, all of them or one chapter |
 | `gta6 search <words>` | finds a mission, requirement or cheat by name |
+| `gta6 export` | writes a printable checklist, as Markdown or as CSV |
 
 Examples: `gta6 done "Gone Fishing"`, `gta6 set card-sets 9`, `gta6 search flamingo`.
+
+A printable checklist comes from `gta6 export --format md` or
+`gta6 export --format csv`, which print to stdout unless `--out <path>` names a
+file. Markdown is one task list per chapter, CSV opens in a spreadsheet.
 
 The progress file is `--file <path>` if given, else `$GTA6_PROGRESS`, else
 `./gta6-progress.json`; ask which file the player keeps rather than writing to
@@ -47,7 +52,8 @@ Mission titles are spoilers. Do not name a mission past the player's current
 position unless they ask for spoilers. The commands withhold those titles by
 default and print a position such as `Chapter 3, mission 7` instead;
 `--spoilers` prints them, so pass it only when the player has asked for
-spoilers.
+spoilers. The export follows the same rule, so a checklist built without
+`--spoilers` can be printed without reading ahead.
 
 ## Cite the source and the date behind a count
 

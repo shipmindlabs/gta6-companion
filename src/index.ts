@@ -36,6 +36,8 @@ export {
   unmarkMission,
   whatsLeft,
 } from "./progress.ts";
+export type { ExportFormat, ExportOptions } from "./export.ts";
+export { exportChecklist } from "./export.ts";
 export type { SearchData, SearchHit, SearchKind, SearchOptions } from "./search.ts";
 export { search } from "./search.ts";
 export type { SkillProblem } from "./skillcheck.ts";

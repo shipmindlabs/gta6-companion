@@ -2,6 +2,8 @@
 import { readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 
 import { loadChapters, loadCheats, loadMissions, loadRequirements } from "./data.ts";
+import type { ExportFormat } from "./export.ts";
+import { exportChecklist } from "./export.ts";
 import type { Progress, RequirementProgress } from "./progress.ts";
 import {
   emptyProgress,
@@ -35,6 +37,8 @@ export type Result = {
 
 type Options = {
   file: string | null;
+  format: string | null;
+  out: string | null;
   spoilers: boolean;
   help: boolean;
   args: string[];
@@ -59,6 +63,12 @@ const ID_WIDTH = 34;
 const TITLE_WIDTH = 20;
 const KIND_WIDTH = 11;
 
+const FORMATS: Record<string, ExportFormat | undefined> = {
+  md: "markdown",
+  markdown: "markdown",
+  csv: "csv",
+};
+
 export const COMMANDS: readonly string[] = [
   "left",
   "status",
@@ -67,6 +77,7 @@ export const COMMANDS: readonly string[] = [
   "set",
   "missions",
   "search",
+  "export",
 ];
 
 const USAGE = [
@@ -80,10 +91,13 @@ const USAGE = [
   "  gta6 set <requirement-id> <n>  record how many of a requirement you have",
   "  gta6 missions [chapter]        list missions, all of them or one chapter",
   "  gta6 search <words>            find a mission, requirement or cheat by name",
+  "  gta6 export                    print a printable checklist, Markdown or CSV",
   "",
   "Options:",
-  "  --file <path>  progress file; defaults to $GTA6_PROGRESS or ./gta6-progress.json",
-  "  --spoilers     print titles of missions you have not reached yet",
+  "  --file <path>      progress file; defaults to $GTA6_PROGRESS or ./gta6-progress.json",
+  "  --format <md|csv>  export format; md by default",
+  "  --out <path>       write the export to a file instead of stdout",
+  "  --spoilers         print titles of missions you have not reached yet",
   "",
   "Exit codes: 0 ran, 1 the progress file could not be read or written,",
   "2 the command line was wrong.",
@@ -133,7 +147,15 @@ export function defaultIo(): Io {
 }
 
 function parse(argv: readonly string[]): Options {
-  const options: Options = { file: null, spoilers: false, help: false, args: [], bad: null };
+  const options: Options = {
+    file: null,
+    format: null,
+    out: null,
+    spoilers: false,
+    help: false,
+    args: [],
+    bad: null,
+  };
 
   for (let index = 0; index < argv.length; index += 1) {
     const token = argv[index];
@@ -151,6 +173,24 @@ function parse(argv: readonly string[]): Options {
       index += 1;
     } else if (token.startsWith("--file=")) {
       options.file = token.slice("--file=".length);
+    } else if (token === "--format") {
+      if (index + 1 >= argv.length) {
+        options.bad = "--format needs md or csv";
+        return options;
+      }
+      options.format = argv[index + 1];
+      index += 1;
+    } else if (token.startsWith("--format=")) {
+      options.format = token.slice("--format=".length);
+    } else if (token === "--out") {
+      if (index + 1 >= argv.length) {
+        options.bad = "--out needs a path";
+        return options;
+      }
+      options.out = argv[index + 1];
+      index += 1;
+    } else if (token.startsWith("--out=")) {
+      options.out = token.slice("--out=".length);
     } else if (token.startsWith("-") && token !== "-" && !/^-\d/.test(token)) {
       options.bad = `unknown option: ${token}`;
       return options;
@@ -482,6 +522,32 @@ function searchCommand(args: readonly string[], view: View): Result {
   return { code: 0, out: `${hits.map(hitLine).join("\n")}\n` };
 }
 
+function exportCommand(view: View, options: Options): Result {
+  const wanted = (options.format ?? "md").trim().toLowerCase();
+  const format = FORMATS[wanted];
+
+  if (format === undefined) {
+    throw new CliError(`unknown format: "${wanted}"\nknown formats:\n  md\n  csv`, 2);
+  }
+
+  const body = exportChecklist(view.progress, view.io.data, {
+    format,
+    spoilers: view.spoilers,
+  });
+
+  if (options.out === null) {
+    return { code: 0, out: body };
+  }
+
+  try {
+    view.io.writeFile(options.out, body);
+  } catch (error) {
+    throw new CliError(`could not write ${options.out}: ${(error as Error).message}`, 1);
+  }
+
+  return { code: 0, out: `Wrote the ${format} checklist to ${options.out}\n` };
+}
+
 function dispatch(command: string, options: Options, io: Io): Result {
   const args = options.args.slice(1);
   const file = fileFor(options, io);
@@ -500,6 +566,8 @@ function dispatch(command: string, options: Options, io: Io): Result {
       return setCommand(args, view, file);
     case "search":
       return searchCommand(args, view);
+    case "export":
+      return exportCommand(view, options);
     default:
       return missionsCommand(args, view);
   }
