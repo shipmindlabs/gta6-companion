@@ -6,7 +6,7 @@ Open data and a small TypeScript toolkit for tracking 100% completion in Grand
 Theft Auto VI: chapters, story missions, completion requirements and cheats.
 The data is meant to be readable by both people and machines, so the same
 entries are also served to AI assistants through the MCP server in
-`src/mcp/server.ts`.
+`src/mcp/server.ts` and the Agent Skill in `skills/`.
 
 ## Status
 
@@ -50,13 +50,15 @@ cheat facts are in the repository:
   over stdio with four read tools and three write tools over the same progress
   file, or read-only when started with `--read-only`.
 - `docs/mcp.md` - how to set the server up in Claude Code, Cursor and Codex.
+- `skills/gta6-completion-tracker/SKILL.md` - the Agent Skill: when an assistant
+  should use it and the rules it follows when answering about GTA 6.
+- `src/skillcheck.ts` - `checkSkill(dir)`, which checks a skill folder's front
+  matter and the `gta6` commands the skill names.
 - `src/index.ts` - public entry point.
 - `test/validate.test.ts`, `test/data.test.ts`, `test/progress.test.ts`,
   `test/cheats.test.ts`, `test/search.test.ts`, `test/cli.test.ts`,
-  `test/mcp.test.ts` and `test/docs.test.ts` - tests, run with `npm test` on
-  Node >= 22.18.
-
-The Agent Skill is not in the repository yet.
+  `test/mcp.test.ts`, `test/docs.test.ts` and `test/skillcheck.test.ts` - tests,
+  run with `npm test` on Node >= 22.18.
 
 ## Usage
 
@@ -144,6 +146,50 @@ finished Moses, tick it off."
 with no install and no build step, the progress file and read-only settings, and
 ready-to-paste config snippets for Claude Code (`.mcp.json`), Cursor
 (`mcp.json`) and Codex (`config.toml`).
+
+The Agent Skill below is the other half: the MCP server gives an assistant the
+data, the skill tells it how to answer from it.
+
+## Agent Skill
+
+`skills/gta6-completion-tracker/SKILL.md` is an Agent Skill, the instructions an
+assistant loads when you ask about GTA 6 story missions, mission order, the 100%
+completion requirements or your own progress. It says to answer from `data/` and
+from the `gta6` command line, to withhold mission titles past where you are
+unless you ask for spoilers, to cite the source and the `checkedOn` date behind
+a count, to say a fact is not in the dataset instead of guessing, and never to
+state a cheat sequence the data marks unverified.
+
+Install it for Claude Code by copying the folder into a skills directory -
+`~/.claude/skills/` for every project, or `.claude/skills/` inside one project:
+
+```sh
+mkdir -p ~/.claude/skills
+cp -r skills/gta6-completion-tracker ~/.claude/skills/
+```
+
+A skill is a folder holding a `SKILL.md` whose front matter carries the `name`
+and the `description` saying when to use it, so an agent that reads the same
+format loads it from its own skills directory in the same way.
+
+`checkSkill(dir)` in `src/skillcheck.ts` checks a skill folder and returns a
+list of problems instead of throwing: the front matter must be there, `name`
+must be lowercase words joined by hyphens and match the folder name,
+`description` must be 1 to 1024 characters, and every `gta6 <command>` the file
+names must be a command `src/cli.ts` implements, so the instructions cannot
+drift from the command line.
+
+```ts
+import { checkSkill } from "gta6-companion";
+
+checkSkill("skills/gta6-completion-tracker"); // []
+```
+
+A problem is `{code, field, message}`, where `code` is one of
+`missing_skill_file`, `missing_front_matter`, `missing_name`, `invalid_name`,
+`name_mismatch`, `missing_description`, `description_too_long` or
+`unknown_command`. `test/skillcheck.test.ts` runs the check on the shipped skill
+and on broken skills built in a temporary directory.
 
 ## MCP server
 
