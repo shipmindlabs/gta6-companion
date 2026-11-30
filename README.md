@@ -47,8 +47,10 @@ cheat facts are in the repository:
 - `src/export.ts` - `exportChecklist(progress, data, options)`, a printable
   checklist of the missions and the 100% requirements, as Markdown or as
   RFC 4180 CSV.
+- `src/merge.ts` - `mergeProgress(a, b, data?)`, which folds the progress files
+  of two devices into one without losing a completion.
 - `src/cli.ts` - the `gta6` command: `left`, `status`, `done`, `undo`, `set`,
-  `missions`, `search` and `export`.
+  `missions`, `search`, `export` and `merge`.
 - `src/mcp/server.ts` - the `gta6-mcp` command: a Model Context Protocol server
   over stdio with four read tools and three write tools over the same progress
   file, or read-only when started with `--read-only`.
@@ -60,8 +62,9 @@ cheat facts are in the repository:
 - `src/index.ts` - public entry point.
 - `test/validate.test.ts`, `test/data.test.ts`, `test/progress.test.ts`,
   `test/cheats.test.ts`, `test/search.test.ts`, `test/export.test.ts`,
-  `test/cli.test.ts`, `test/mcp.test.ts`, `test/docs.test.ts` and
-  `test/skillcheck.test.ts` - tests, run with `npm test` on Node >= 22.18.
+  `test/merge.test.ts`, `test/cli.test.ts`, `test/mcp.test.ts`,
+  `test/docs.test.ts` and `test/skillcheck.test.ts` - tests, run with `npm test`
+  on Node >= 22.18.
 
 ## Usage
 
@@ -112,6 +115,7 @@ is no build step: `npx gta6 left`, or `npm link` once and then `gta6 left`.
 | `gta6 missions [chapter]` | lists missions, all of them or one chapter |
 | `gta6 search <words>` | finds a mission, requirement or cheat by name |
 | `gta6 export` | prints a printable checklist, as Markdown or as CSV |
+| `gta6 merge <other-file>` | folds another device's progress file into yours |
 
 ```sh
 gta6 done ch1-prologue
@@ -120,6 +124,7 @@ gta6 set card-sets 9
 gta6 missions 2 --spoilers
 gta6 search cartel heist --spoilers
 gta6 export --format csv --out checklist.csv
+gta6 merge ~/Dropbox/gta6-phone.json
 gta6 status --file ~/gta6.json
 ```
 
@@ -382,6 +387,49 @@ exportChecklist(progress, data, { format: "csv", spoilers: true });
 `--format` takes `md` or `markdown` and `csv`; anything else exits with code 2
 and lists the formats it knows. A file that cannot be written exits with code 1
 and leaves whatever was there alone.
+
+## Two devices, one checklist
+
+A player who ticks a mission off on a phone and sets a count on a laptop ends
+up with two progress files. `src/merge.ts` holds
+`mergeProgress(a, b, data?)`, which folds them into one without losing a
+completion, and `gta6 merge <other-file>` is the same function from the command
+line, reading the other file and writing the result over your own progress file.
+
+```sh
+gta6 merge ~/Dropbox/gta6-phone.json
+gta6 merge gta6-laptop.json --file ~/gta6.json
+```
+
+```ts
+import { mergeProgress } from "gta6-companion";
+
+const { progress, unknown } = mergeProgress(phone, laptop, data);
+```
+
+- Missions are the union of both files, and a mission done on both keeps the
+  earlier timestamp, so the date you first finished it survives.
+- A count takes the higher of the two numbers, because a collectible count in
+  the game never goes down.
+- `updatedAt` is the later of the two.
+
+The merge is commutative, associative and idempotent: the order of the files
+does not matter, neither does how they are grouped, and merging a file into
+itself or merging twice changes nothing. `test/merge.test.ts` asserts all three
+over progress documents from a small seeded generator written in the test, so
+the package still has no dependencies.
+
+An id neither file's build knows - a mission or a requirement added to a newer
+dataset - is kept in the merged document and reported in
+`unknown {missions, counts}`, never dropped, so a file written by a newer build
+survives a merge by an older one. `gta6 merge` prints those ids under the
+summary. The ids are only reported when the dataset is passed; `mergeProgress(a,
+b)` without it merges the same way and reports nothing.
+
+A file whose `version` is higher than this build understands is refused with a
+`Gta6DataError` carrying code `unsupported_version`, which `gta6 merge` reports
+as exit code 1 and leaves both files untouched, rather than merging a document
+it cannot read in full.
 
 ## GTA 6 mission list
 
