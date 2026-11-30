@@ -33,12 +33,19 @@ once and then `gta6 left`.
 | `gta6 missions [chapter]` | lists missions, all of them or one chapter |
 | `gta6 search <words>` | finds a mission, requirement or cheat by name |
 | `gta6 export` | writes a printable checklist, as Markdown or as CSV |
+| `gta6 merge <other-file>` | folds a progress file from another device into this one |
 
 Examples: `gta6 done "Gone Fishing"`, `gta6 set card-sets 9`, `gta6 search flamingo`.
 
 A printable checklist comes from `gta6 export --format md` or
 `gta6 export --format csv`, which print to stdout unless `--out <path>` names a
 file. Markdown is one task list per chapter, CSV opens in a spreadsheet.
+
+A player who tracks GTA 6 on a phone and on a laptop keeps two files:
+`gta6 merge <other-file>` folds the other one in without losing a completion -
+missions are the union with the earlier timestamp, a count takes the higher
+number, and an id this build does not know is kept and reported rather than
+dropped. Ask which file is the one to keep before merging into it.
 
 The progress file is `--file <path>` if given, else `$GTA6_PROGRESS`, else
 `./gta6-progress.json`; ask which file the player keeps rather than writing to

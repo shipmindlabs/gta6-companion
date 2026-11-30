@@ -4,6 +4,8 @@ import { readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "n
 import { loadChapters, loadCheats, loadMissions, loadRequirements } from "./data.ts";
 import type { ExportFormat } from "./export.ts";
 import { exportChecklist } from "./export.ts";
+import type { MergeResult } from "./merge.ts";
+import { mergeProgress } from "./merge.ts";
 import type { Progress, RequirementProgress } from "./progress.ts";
 import {
   emptyProgress,
@@ -78,6 +80,7 @@ export const COMMANDS: readonly string[] = [
   "missions",
   "search",
   "export",
+  "merge",
 ];
 
 const USAGE = [
@@ -92,6 +95,7 @@ const USAGE = [
   "  gta6 missions [chapter]        list missions, all of them or one chapter",
   "  gta6 search <words>            find a mission, requirement or cheat by name",
   "  gta6 export                    print a printable checklist, Markdown or CSV",
+  "  gta6 merge <other-file>        fold another device's progress file into yours",
   "",
   "Options:",
   "  --file <path>      progress file; defaults to $GTA6_PROGRESS or ./gta6-progress.json",
@@ -548,6 +552,69 @@ function exportCommand(view: View, options: Options): Result {
   return { code: 0, out: `Wrote the ${format} checklist to ${options.out}\n` };
 }
 
+function readOther(io: Io, file: string): Progress {
+  const raw = io.readFile(file);
+  if (raw === null) {
+    throw new CliError(`cannot read ${file}: it is not there`, 1);
+  }
+
+  try {
+    return JSON.parse(raw) as Progress;
+  } catch {
+    throw new CliError(`${file} is not valid JSON`, 1);
+  }
+}
+
+function plural(count: number, word: string): string {
+  return `${count} ${word}${count === 1 ? "" : "s"}`;
+}
+
+function mergeCommand(args: readonly string[], view: View, file: string): Result {
+  if (args.length === 0) {
+    throw new CliError("merge needs the path of another progress file", 2);
+  }
+
+  const other = args[0];
+  let result: MergeResult;
+
+  try {
+    result = mergeProgress(view.progress, readOther(view.io, other), view.io.data);
+  } catch (error) {
+    if (error instanceof Gta6DataError && error.code === "unsupported_version") {
+      throw new CliError(error.message, 1);
+    }
+    throw error;
+  }
+
+  const gained = Object.keys(result.progress.missions).filter(
+    (id) => view.progress.missions[id] === undefined,
+  ).length;
+  const raised = Object.entries(result.progress.counts).filter(
+    ([id, count]) => (view.progress.counts[id] ?? 0) < count,
+  ).length;
+
+  writeProgress(view.io, file, result.progress);
+
+  const after = viewOf(view.io, result.progress, view.spoilers);
+  const overall = summarize(result.progress, view.io.data).overall;
+  const kept = [...result.unknown.missions, ...result.unknown.counts];
+  const lines = [
+    `Merged ${other} into ${file}: ${plural(gained, "mission")} added, ${plural(raised, "count")} raised`,
+    storyLine(after),
+    `Requirements: ${overall.metRequirements} of ${overall.totalRequirements} met`,
+  ];
+
+  if (kept.length > 0) {
+    lines.push(
+      "",
+      `Kept ${plural(kept.length, "id")} this build does not know:`,
+      ...kept.map((id) => `  ${id}`),
+    );
+  }
+
+  return { code: 0, out: `${lines.join("\n")}\n` };
+}
+
 function dispatch(command: string, options: Options, io: Io): Result {
   const args = options.args.slice(1);
   const file = fileFor(options, io);
@@ -568,6 +635,8 @@ function dispatch(command: string, options: Options, io: Io): Result {
       return searchCommand(args, view);
     case "export":
       return exportCommand(view, options);
+    case "merge":
+      return mergeCommand(args, view, file);
     default:
       return missionsCommand(args, view);
   }
