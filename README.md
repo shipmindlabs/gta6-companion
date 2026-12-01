@@ -49,6 +49,10 @@ cheat facts are in the repository:
   RFC 4180 CSV.
 - `src/merge.ts` - `mergeProgress(a, b, data?)`, which folds the progress files
   of two devices into one without losing a completion.
+- `src/tracker/log.ts` - the offline tracker state: an append-only action log,
+  `reduce(log, data)` replaying it into a progress document, `parseLog()` and
+  `serializeLog()`, a `StorageAdapter` with a `MemoryAdapter`, `TrackerStore`
+  and `compact(log)`.
 - `src/cli.ts` - the `gta6` command: `left`, `status`, `done`, `undo`, `set`,
   `missions`, `search`, `export` and `merge`.
 - `src/mcp/server.ts` - the `gta6-mcp` command: a Model Context Protocol server
@@ -62,9 +66,9 @@ cheat facts are in the repository:
 - `src/index.ts` - public entry point.
 - `test/validate.test.ts`, `test/data.test.ts`, `test/progress.test.ts`,
   `test/cheats.test.ts`, `test/search.test.ts`, `test/export.test.ts`,
-  `test/merge.test.ts`, `test/cli.test.ts`, `test/mcp.test.ts`,
-  `test/docs.test.ts` and `test/skillcheck.test.ts` - tests, run with `npm test`
-  on Node >= 22.18.
+  `test/merge.test.ts`, `test/tracker.test.ts`, `test/cli.test.ts`,
+  `test/mcp.test.ts`, `test/docs.test.ts` and `test/skillcheck.test.ts` -
+  tests, run with `npm test` on Node >= 22.18.
 
 ## Usage
 
@@ -430,6 +434,65 @@ A file whose `version` is higher than this build understands is refused with a
 `Gta6DataError` carrying code `unsupported_version`, which `gta6 merge` reports
 as exit code 1 and leaves both files untouched, rather than merging a document
 it cannot read in full.
+
+## Offline tracker state
+
+`src/tracker/log.ts` is the state layer behind an offline tracker: nothing
+overwrites a progress document, every change is an action appended to a log, and
+the document is what replaying that log produces.
+
+```ts
+import { MemoryAdapter, TrackerStore } from "gta6-companion";
+
+const store = await TrackerStore.open({
+  data,
+  storage: new MemoryAdapter(),
+  device: "phone",
+});
+
+const stop = store.subscribe((progress) => render(progress));
+
+await store.markDone("ch1-prologue");
+await store.setCount("card-sets", 9);
+store.progress.counts["card-sets"]; // 9
+stop();
+```
+
+An action is `{type, id, value?, at, device}`, where `type` is `"mission/done"`,
+`"mission/undo"` or `"count/set"`, `value` is the new count for `"count/set"`,
+`at` is an ISO timestamp and `device` names where it was recorded.
+`reduce(log, data)` replays a log into the progress document of
+`src/progress.ts`, and it is deterministic: actions are sorted by `at`, ties
+broken by `device` and then by the order they were appended, so two devices
+whose logs are concatenated in any order replay to the same document. An undo
+after a done leaves the mission open, and a mission done twice keeps the earlier
+timestamp.
+
+`TrackerStore.open({data, storage, device, now?})` loads the stored log and
+replays it. `markDone()`, `undo()` and `setCount()` each append one action and
+persist the whole log before the new document is published, so a document a
+listener has seen is always on disk. `subscribe(listener)` returns the function
+that stops it, and a refused action - an unknown requirement id, a fractional
+count - leaves the log and the document untouched.
+
+`StorageAdapter` is the whole interface a platform has to provide,
+`{read(): Promise<string | null>, write(text): Promise<void>}`; `MemoryAdapter`
+is the in-memory one, and a file or a mobile key-value store fits in a few
+lines. The stored text is one JSON action per line, which `serializeLog()`
+writes and `parseLog()` reads.
+
+A stored log that cannot be read in full loads its valid prefix rather than
+throwing the player's progress away: `parseLog(text)` returns `{log, dropped}`,
+where `dropped` counts the lines from the first unreadable one - broken JSON, or
+an object that is not an action - to the end of the text, and `store.dropped`
+reports the same number after a load. The next append writes the prefix plus the
+new action, so a truncated write costs the actions after the break and nothing
+before it.
+
+`compact(log)` rewrites a log to its minimal equivalent: one `mission/done` per
+mission that is still done and the last `count/set` per requirement.
+`reduce(compact(log), data)` equals `reduce(log, data)`, compacting twice
+changes nothing, and `store.compact()` persists the shorter log.
 
 ## GTA 6 mission list
 
