@@ -44,3 +44,19 @@ export type { SearchData, SearchHit, SearchKind, SearchOptions } from "./search.
 export { search } from "./search.ts";
 export type { SkillProblem } from "./skillcheck.ts";
 export { checkSkill } from "./skillcheck.ts";
+export type {
+  Action,
+  ActionType,
+  ParsedLog,
+  StorageAdapter,
+  TrackerListener,
+  TrackerStoreOptions,
+} from "./tracker/log.ts";
+export {
+  MemoryAdapter,
+  TrackerStore,
+  compact,
+  parseLog,
+  reduce,
+  serializeLog,
+} from "./tracker/log.ts";
