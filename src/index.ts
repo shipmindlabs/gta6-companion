@@ -60,3 +60,18 @@ export {
   reduce,
   serializeLog,
 } from "./tracker/log.ts";
+export type {
+  ChapterRow,
+  HomeSummary,
+  LabelKey,
+  MissionRow,
+  RequirementRow,
+  ViewOptions,
+} from "./tracker/views.ts";
+export {
+  LABELS,
+  chapterList,
+  homeSummary,
+  missionList,
+  requirementList,
+} from "./tracker/views.ts";
