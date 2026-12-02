@@ -53,6 +53,9 @@ cheat facts are in the repository:
   `reduce(log, data)` replaying it into a progress document, `parseLog()` and
   `serializeLog()`, a `StorageAdapter` with a `MemoryAdapter`, `TrackerStore`
   and `compact(log)`.
+- `src/tracker/views.ts` - the view models the app screens render:
+  `chapterList()`, `missionList()`, `requirementList()`, `homeSummary()` and
+  the `LABELS` table their strings come from.
 - `src/cli.ts` - the `gta6` command: `left`, `status`, `done`, `undo`, `set`,
   `missions`, `search`, `export` and `merge`.
 - `src/mcp/server.ts` - the `gta6-mcp` command: a Model Context Protocol server
@@ -66,9 +69,9 @@ cheat facts are in the repository:
 - `src/index.ts` - public entry point.
 - `test/validate.test.ts`, `test/data.test.ts`, `test/progress.test.ts`,
   `test/cheats.test.ts`, `test/search.test.ts`, `test/export.test.ts`,
-  `test/merge.test.ts`, `test/tracker.test.ts`, `test/cli.test.ts`,
-  `test/mcp.test.ts`, `test/docs.test.ts` and `test/skillcheck.test.ts` -
-  tests, run with `npm test` on Node >= 22.18.
+  `test/merge.test.ts`, `test/tracker.test.ts`, `test/views.test.ts`,
+  `test/cli.test.ts`, `test/mcp.test.ts`, `test/docs.test.ts` and
+  `test/skillcheck.test.ts` - tests, run with `npm test` on Node >= 22.18.
 
 ## Usage
 
@@ -493,6 +496,55 @@ before it.
 mission that is still done and the last `count/set` per requirement.
 `reduce(compact(log), data)` equals `reduce(log, data)`, compacting twice
 changes nothing, and `store.compact()` persists the shorter log.
+
+## Tracker screens
+
+`src/tracker/views.ts` turns a progress document into the rows a screen renders.
+Every function is a pure function of `(progress, data, options?)`, so the app
+holds no derived state of its own and a test can assert a screen without
+rendering it.
+
+```ts
+import {
+  chapterList,
+  homeSummary,
+  missionList,
+  requirementList,
+} from "gta6-companion";
+
+const home = homeSummary(progress, data);
+home.nextMission?.title; // "What's in the Bag?"
+home.story; // { done: 22, total: 91, percent: 24 }
+
+chapterList(progress, data); // one row per chapter, in story order
+missionList(progress, data, "ch2"); // one chapter, its optional jobs last
+requirementList(progress, data); // have, needed, remaining and a 0..1 fraction
+```
+
+- `chapterList(progress, data, options?)` returns
+  `{id, number, title, done, total, percent, locked, accessibilityLabel}` per
+  chapter. A chapter is `locked` while the one before it is unfinished, and a
+  locked row carries `Chapter 4` in place of its title, so a chapter list cannot
+  spoil a chapter name. `{spoilers: true}` unlocks and names every chapter.
+- `missionList(progress, data, chapterId, options?)` returns
+  `{id, chapterId, number, title, checked, accessibilityLabel}`, the mandatory
+  missions in story order followed by the optional jobs of the chapter. A
+  mission keeps its title while it is done or is the next one to play; past that
+  the title is its position, `Chapter 3 mission 7`, unless spoilers are on. An
+  unknown chapter id throws a `Gta6DataError` with code `unknown_chapter`.
+- `requirementList(progress, data)` adds `fraction` and `met` to the requirement
+  entries of `summarize()`. `fraction` is `have / needed` clamped to 0..1, so a
+  progress bar can take it as it is even when a count runs past what is needed.
+- `homeSummary(progress, data)` returns the next mission as a row, the story
+  `{done, total, percent}`, `requirementsMet` and `requirementsTotal`.
+  `nextMission` is the mission `whatsLeft()` points at, and `null` once every
+  story mission is done.
+
+Every row carries a non-empty `accessibilityLabel` - `Gone Fishing, completed`,
+`Chapter 3 mission 7, not completed`, `Card sets, 6 of 15 sets, 9 to go` - built
+from the exported `LABELS` table at the top of the file. The labels are plain
+English strings with `{name}` placeholders and nothing else in the file holds a
+string a player reads, so translating the screens means replacing one table.
 
 ## GTA 6 mission list
 
