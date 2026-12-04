@@ -13,7 +13,10 @@ const FILES = [
   "README.md",
   "app.json",
   "package.json",
+  "src/screens/Chapters.tsx",
   "src/screens/Home.tsx",
+  "src/screens/Missions.tsx",
+  "src/screens/Requirements.tsx",
   "src/screens/Settings.tsx",
   "src/storage.ts",
 ];

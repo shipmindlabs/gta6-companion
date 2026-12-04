@@ -10,16 +10,22 @@ import {
   View,
 } from "react-native";
 
-import type { Progress, ProgressData } from "../src/index.ts";
+import type { MissionRow, Progress, ProgressData } from "../src/index.ts";
 import {
   TrackerStore,
+  chapterList,
   exportChecklist,
   homeSummary,
   loadChapters,
   loadMissions,
   loadRequirements,
+  missionList,
+  requirementList,
 } from "../src/index.ts";
+import Chapters from "./src/screens/Chapters.tsx";
 import Home from "./src/screens/Home.tsx";
+import Missions from "./src/screens/Missions.tsx";
+import Requirements from "./src/screens/Requirements.tsx";
 import Settings from "./src/screens/Settings.tsx";
 import {
   clearTrackerLog,
@@ -36,13 +42,21 @@ const data: ProgressData = {
   requirements: loadRequirements(),
 };
 
-type Tab = "home" | "settings";
+type Tab = "home" | "chapters" | "requirements" | "settings";
+
+const TABS: { id: Tab; label: string }[] = [
+  { id: "home", label: "Home" },
+  { id: "chapters", label: "Chapters" },
+  { id: "requirements", label: "Requirements" },
+  { id: "settings", label: "Settings" },
+];
 
 export default function App() {
   const [store, setStore] = useState<TrackerStore | null>(null);
   const [progress, setProgress] = useState<Progress | null>(null);
   const [spoilers, setSpoilers] = useState(false);
   const [tab, setTab] = useState<Tab>("home");
+  const [chapterId, setChapterId] = useState<string | null>(null);
 
   useEffect(() => {
     let live = true;
@@ -73,12 +87,46 @@ export default function App() {
 
   const summary = progress === null ? null : homeSummary(progress, data);
   const nextId = summary?.nextMission?.id;
+  const chapters = progress === null ? [] : chapterList(progress, data, { spoilers });
+  const chapter = chapters.find((row) => row.id === chapterId) ?? null;
+  const missions =
+    progress === null || chapter === null
+      ? []
+      : missionList(progress, data, chapter.id, { spoilers });
+  const requirements = progress === null ? [] : requirementList(progress, data);
 
   const markNextDone = useCallback(() => {
     if (store !== null && nextId !== undefined) {
       void store.markDone(nextId);
     }
   }, [store, nextId]);
+
+  const toggleMission = useCallback(
+    (mission: MissionRow) => {
+      if (store !== null) {
+        void (mission.checked ? store.undo(mission.id) : store.markDone(mission.id));
+      }
+    },
+    [store],
+  );
+
+  const undoMission = useCallback(
+    (mission: MissionRow) => {
+      if (store !== null) {
+        void store.undo(mission.id);
+      }
+    },
+    [store],
+  );
+
+  const setRequirementCount = useCallback(
+    (id: string, count: number) => {
+      if (store !== null) {
+        void store.setCount(id, count);
+      }
+    },
+    [store],
+  );
 
   const shareChecklist = useCallback(() => {
     if (progress !== null) {
@@ -108,8 +156,12 @@ export default function App() {
     void erase();
   }, [store]);
 
-  const showHome = useCallback(() => setTab("home"), []);
-  const showSettings = useCallback(() => setTab("settings"), []);
+  const showTab = useCallback((next: Tab) => {
+    setTab(next);
+    setChapterId(null);
+  }, []);
+
+  const closeChapter = useCallback(() => setChapterId(null), []);
 
   return (
     <SafeAreaView style={styles.screen}>
@@ -118,6 +170,20 @@ export default function App() {
           <Text style={styles.loading}>Loading your GTA 6 checklist.</Text>
         ) : tab === "home" ? (
           <Home summary={summary} onMarkNextDone={markNextDone} />
+        ) : tab === "chapters" ? (
+          chapter === null ? (
+            <Chapters chapters={chapters} onOpenChapter={setChapterId} />
+          ) : (
+            <Missions
+              chapter={chapter}
+              missions={missions}
+              onToggleMission={toggleMission}
+              onUndoMission={undoMission}
+              onBack={closeChapter}
+            />
+          )
+        ) : tab === "requirements" ? (
+          <Requirements requirements={requirements} onSetCount={setRequirementCount} />
         ) : (
           <Settings
             spoilers={spoilers}
@@ -128,26 +194,20 @@ export default function App() {
         )}
       </ScrollView>
       <View style={styles.tabs}>
-        <Pressable
-          accessibilityRole="tab"
-          accessibilityLabel="Home"
-          accessibilityState={{ selected: tab === "home" }}
-          style={styles.tab}
-          onPress={showHome}
-        >
-          <Text style={tab === "home" ? styles.tabTextOn : styles.tabText}>Home</Text>
-        </Pressable>
-        <Pressable
-          accessibilityRole="tab"
-          accessibilityLabel="Settings"
-          accessibilityState={{ selected: tab === "settings" }}
-          style={styles.tab}
-          onPress={showSettings}
-        >
-          <Text style={tab === "settings" ? styles.tabTextOn : styles.tabText}>
-            Settings
-          </Text>
-        </Pressable>
+        {TABS.map((entry) => (
+          <Pressable
+            accessibilityRole="tab"
+            accessibilityLabel={entry.label}
+            accessibilityState={{ selected: tab === entry.id }}
+            key={entry.id}
+            style={styles.tab}
+            onPress={() => showTab(entry.id)}
+          >
+            <Text style={tab === entry.id ? styles.tabTextOn : styles.tabText}>
+              {entry.label}
+            </Text>
+          </Pressable>
+        ))}
       </View>
     </SafeAreaView>
   );
