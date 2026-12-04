@@ -1,5 +1,6 @@
 node_modules/
 *.log
 .env
+.expo/
 progress.local.json
 gta6-progress.json

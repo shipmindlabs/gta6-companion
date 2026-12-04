@@ -56,6 +56,9 @@ cheat facts are in the repository:
 - `src/tracker/views.ts` - the view models the app screens render:
   `chapterList()`, `missionList()`, `requirementList()`, `homeSummary()` and
   the `LABELS` table their strings come from.
+- `app/` - the Expo app (React Native, TypeScript), with its own
+  `package.json`: a Home screen and a Settings screen over those view models
+  and `TrackerStore`, run from source with `npx expo start`.
 - `src/cli.ts` - the `gta6` command: `left`, `status`, `done`, `undo`, `set`,
   `missions`, `search`, `export` and `merge`.
 - `src/mcp/server.ts` - the `gta6-mcp` command: a Model Context Protocol server
@@ -70,8 +73,9 @@ cheat facts are in the repository:
 - `test/validate.test.ts`, `test/data.test.ts`, `test/progress.test.ts`,
   `test/cheats.test.ts`, `test/search.test.ts`, `test/export.test.ts`,
   `test/merge.test.ts`, `test/tracker.test.ts`, `test/views.test.ts`,
-  `test/cli.test.ts`, `test/mcp.test.ts`, `test/docs.test.ts` and
-  `test/skillcheck.test.ts` - tests, run with `npm test` on Node >= 22.18.
+  `test/cli.test.ts`, `test/mcp.test.ts`, `test/docs.test.ts`,
+  `test/skillcheck.test.ts` and `test/app.test.ts` - tests, run with `npm test`
+  on Node >= 22.18.
 
 ## Usage
 
@@ -545,6 +549,40 @@ Every row carries a non-empty `accessibilityLabel` - `Gone Fishing, completed`,
 from the exported `LABELS` table at the top of the file. The labels are plain
 English strings with `{name}` placeholders and nothing else in the file holds a
 string a player reads, so translating the screens means replacing one table.
+
+## The tracker app
+
+`app/` is an Expo app (React Native, TypeScript) over the same data and the same
+tracker. It is run from source, from a clone of this repository, and it keeps
+its own `package.json`, so the root package stays dependency-free and `npm test`
+here neither installs nor imports it.
+
+```sh
+cd app
+npm install
+npx expo start
+```
+
+Two screens so far, both pure views over `src/tracker/views.ts` and
+`TrackerStore`:
+
+- **Home** - the next story mission, how much of the story is done and how many
+  of the 100% requirements are met, with a button that ticks the next mission
+  off.
+- **Settings** - the spoilers switch, an export that hands the Markdown
+  checklist to the system share sheet, and a reset that asks for a confirmation
+  before it erases anything.
+
+Progress is the action log of `src/tracker/log.ts`, stored through a
+`StorageAdapter` backed by AsyncStorage in `app/src/storage.ts`. The app makes
+no network requests at all, and the Settings screen says so. Every touchable
+carries the `accessibilityRole` it plays and the `accessibilityLabel` the view
+model built.
+
+`test/app.test.ts` checks the folder from the outside: the files it holds, that
+nothing in it imports outside `app/`, `src/tracker` and `src/index`, that the
+dependencies are pinned to exact versions and that no source calls a network
+API. [app/README.md](app/README.md) is the page for running it.
 
 ## GTA 6 mission list
 
