@@ -57,8 +57,9 @@ cheat facts are in the repository:
   `chapterList()`, `missionList()`, `requirementList()`, `homeSummary()` and
   the `LABELS` table their strings come from.
 - `app/` - the Expo app (React Native, TypeScript), with its own
-  `package.json`: a Home screen and a Settings screen over those view models
-  and `TrackerStore`, run from source with `npx expo start`.
+  `package.json`: Home, Chapters, Missions, Requirements and Settings screens
+  over those view models and `TrackerStore`, run from source with
+  `npx expo start`.
 - `src/cli.ts` - the `gta6` command: `left`, `status`, `done`, `undo`, `set`,
   `missions`, `search`, `export` and `merge`.
 - `src/mcp/server.ts` - the `gta6-mcp` command: a Model Context Protocol server
@@ -563,15 +564,24 @@ npm install
 npx expo start
 ```
 
-Two screens so far, both pure views over `src/tracker/views.ts` and
-`TrackerStore`:
+Five screens, all pure views over `src/tracker/views.ts` and `TrackerStore`:
 
 - **Home** - the next story mission, how much of the story is done and how many
   of the 100% requirements are met, with a button that ticks the next mission
   off.
+- **Chapters** - one row per chapter with its mission count, percentage and a
+  progress bar. A chapter whose predecessor is unfinished is listed by number
+  only.
+- **Missions** - the missions of one chapter in story order, its optional jobs
+  last. A tap ticks a mission off, a long press takes it back off the list.
+- **Requirements** - the 100% requirements with a stepper per row, stepping by
+  one, or by a thousand for the counts measured in dollars.
 - **Settings** - the spoilers switch, an export that hands the Markdown
   checklist to the system share sheet, and a reset that asks for a confirmation
   before it erases anything.
+
+The tab bar holds Home, Chapters, Requirements and Settings; the missions of a
+chapter open from the chapter list, and a back link returns to it.
 
 Progress is the action log of `src/tracker/log.ts`, stored through a
 `StorageAdapter` backed by AsyncStorage in `app/src/storage.ts`. The app makes
