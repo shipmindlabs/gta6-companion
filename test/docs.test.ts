@@ -4,10 +4,13 @@ import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
+import { loadCheatSet } from "../src/data.ts";
+import { loadFaqData, renderFaq } from "../src/docs.ts";
 import { createContext, handle } from "../src/mcp/server.ts";
 
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
 const DOC = readFileSync(path.join(ROOT, "docs", "mcp.md"), "utf8");
+const FAQ = readFileSync(path.join(ROOT, "docs", "faq.md"), "utf8");
 const REPO_PATH = /[A-Za-z0-9_./-]*src\/[A-Za-z0-9_./-]+\.ts/g;
 const TOOL_NAME = /\bgta6_[a-z0-9_]+/g;
 const COMMANDS = ["node", "npx"];
@@ -86,4 +89,42 @@ test("the page names every tool the server lists and no other", () => {
   const listed = listedTools().slice().sort();
 
   assert.deepEqual(mentioned, listed);
+});
+
+test("docs/faq.md is byte for byte what renderFaq builds from the data", () => {
+  assert.equal(FAQ, renderFaq(loadFaqData()));
+});
+
+test("the mission counts in the FAQ come from the chapters and the mission files", () => {
+  const data = loadFaqData();
+  const total = data.chapters.reduce(
+    (sum, chapter) => sum + chapter.mandatoryMissions,
+    0,
+  );
+
+  assert.equal(data.missions.filter((entry) => !entry.optional).length, total);
+  assert.ok(FAQ.includes(`${total} mandatory story missions`));
+  assert.ok(FAQ.includes(`| | Total | ${total} |`));
+  assert.ok(FAQ.includes(`Some lists say ${total + 2} instead.`));
+});
+
+test("the FAQ states no unverified cheat sequence", () => {
+  const set = loadCheatSet();
+
+  assert.ok(FAQ.includes(`Yes, ${set.total} of them.`));
+
+  for (const entry of set.cheats) {
+    if (entry.inputStatus === "confirmed") {
+      continue;
+    }
+
+    assert.ok(
+      FAQ.includes(`| ${entry.name} | \`${entry.id}\` | ${entry.unlock} | unverified |`),
+      `the FAQ does not mark ${entry.id} unverified`,
+    );
+
+    if (entry.input !== null) {
+      assert.ok(!FAQ.includes(entry.input), `the FAQ prints ${entry.id}'s sequence`);
+    }
+  }
 });

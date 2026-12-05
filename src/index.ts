@@ -19,6 +19,8 @@ export {
   loadRequirements,
   loadRequirementSet,
 } from "./data.ts";
+export type { FaqData } from "./docs.ts";
+export { loadFaqData, renderFaq } from "./docs.ts";
 export type {
   ChapterProgress,
   Progress,
