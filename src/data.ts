@@ -10,6 +10,7 @@ import type {
   Requirement,
   RequirementSet,
 } from "./schema.ts";
+import type { DatasetFile } from "./validate.ts";
 import { Gta6DataError } from "./validate.ts";
 
 const DATA_DIR = fileURLToPath(new URL("../data/", import.meta.url));
@@ -85,4 +86,22 @@ export function loadCheatSet(): CheatSet {
 
 export function loadCheats(): Cheat[] {
   return loadCheatSet().cheats;
+}
+
+export function loadDatasetFiles(): DatasetFile[] {
+  return [
+    { file: "data/chapters.json", kind: "chapter", entries: loadChapters() },
+    ...missionFiles().map((name) => ({
+      file: `data/missions/${name}`,
+      kind: "mission" as const,
+      entries: readJson<Mission[]>("missions", name),
+    })),
+    {
+      file: `data/missions/${OPTIONAL_FILE}`,
+      kind: "mission",
+      entries: readJson<Mission[]>("missions", OPTIONAL_FILE),
+    },
+    { file: "data/requirements.json", kind: "requirement", entries: loadRequirements() },
+    { file: "data/cheats.json", kind: "cheat", entries: loadCheats() },
+  ];
 }

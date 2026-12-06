@@ -10,6 +10,14 @@ export type Problem = {
   message: string;
 };
 
+export type DatasetFile = {
+  file: string;
+  kind: DatasetKind;
+  entries: readonly (Chapter | Mission | Requirement | Cheat)[];
+};
+
+export type FileProblem = Problem & { file: string };
+
 export class Gta6DataError extends Error {
   code: string;
 
@@ -298,6 +306,11 @@ export function validateDataset(kind: "cheat", entries: readonly Cheat[]): Probl
 export function validateDataset(
   kind: DatasetKind,
   entries: readonly (Chapter | Mission | Requirement | Cheat)[],
+  chapterIds?: readonly string[],
+): Problem[];
+export function validateDataset(
+  kind: DatasetKind,
+  entries: readonly (Chapter | Mission | Requirement | Cheat)[],
   chapterIds: readonly string[] = [],
 ): Problem[] {
   if (!KINDS.has(kind)) {
@@ -368,4 +381,17 @@ export function validateDataset(
   });
 
   return problems;
+}
+
+export function validateFiles(files: readonly DatasetFile[]): FileProblem[] {
+  const chapterIds = files
+    .filter((dataset) => dataset.kind === "chapter")
+    .flatMap((dataset) => dataset.entries.map((entry) => entry.id));
+
+  return files.flatMap((dataset) =>
+    validateDataset(dataset.kind, dataset.entries, chapterIds).map((entry) => ({
+      file: dataset.file,
+      ...entry,
+    })),
+  );
 }
