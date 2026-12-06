@@ -5,12 +5,13 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { loadCheatSet } from "../src/data.ts";
-import { loadFaqData, renderFaq } from "../src/docs.ts";
+import { loadFaqData, renderFaq, replaceFaqBlock } from "../src/docs.ts";
 import { createContext, handle } from "../src/mcp/server.ts";
 
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
 const DOC = readFileSync(path.join(ROOT, "docs", "mcp.md"), "utf8");
 const FAQ = readFileSync(path.join(ROOT, "docs", "faq.md"), "utf8");
+const README = readFileSync(path.join(ROOT, "README.md"), "utf8");
 const REPO_PATH = /[A-Za-z0-9_./-]*src\/[A-Za-z0-9_./-]+\.ts/g;
 const TOOL_NAME = /\bgta6_[a-z0-9_]+/g;
 const COMMANDS = ["node", "npx"];
@@ -93,6 +94,16 @@ test("the page names every tool the server lists and no other", () => {
 
 test("docs/faq.md is byte for byte what renderFaq builds from the data", () => {
   assert.equal(FAQ, renderFaq(loadFaqData()));
+});
+
+test("the README block between the faq markers is the same render", () => {
+  assert.equal(README, replaceFaqBlock(README, renderFaq(loadFaqData())));
+});
+
+test("replaceFaqBlock refuses a page without the markers", () => {
+  assert.throws(() => replaceFaqBlock("# No markers\n", FAQ), {
+    code: "missing_faq_block",
+  });
 });
 
 test("the mission counts in the FAQ come from the chapters and the mission files", () => {

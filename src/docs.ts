@@ -1,4 +1,4 @@
-import { writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
@@ -12,6 +12,7 @@ import type {
   RequirementSet,
   Source,
 } from "./schema.ts";
+import { Gta6DataError } from "./validate.ts";
 
 export type FaqData = {
   chapters: Chapter[];
@@ -23,6 +24,8 @@ export type FaqData = {
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
 const INTRO =
   "Every number in this FAQ is computed from the datasets in `data/`, so it cannot drift from them. `renderFaq()` in `src/docs.ts` renders it, and `npm run docs` writes it to `docs/faq.md`.";
+const FAQ_START = "<!-- faq:start -->";
+const FAQ_END = "<!-- faq:end -->";
 
 export function loadFaqData(): FaqData {
   return {
@@ -202,8 +205,26 @@ export function renderFaq(data: FaqData): string {
   return `${lines.join("\n")}\n`;
 }
 
+export function replaceFaqBlock(readme: string, faq: string): string {
+  const start = readme.indexOf(FAQ_START);
+  const end = readme.indexOf(FAQ_END);
+
+  if (start === -1 || end === -1 || end < start) {
+    throw new Gta6DataError(
+      `the page carries no ${FAQ_START} ... ${FAQ_END} block to write the FAQ into`,
+      "missing_faq_block",
+    );
+  }
+
+  return `${readme.slice(0, start)}${FAQ_START}\n\n${faq}\n${readme.slice(end)}`;
+}
+
 function main(): void {
-  writeFileSync(path.join(ROOT, "docs", "faq.md"), renderFaq(loadFaqData()));
+  const faq = renderFaq(loadFaqData());
+  const readme = path.join(ROOT, "README.md");
+
+  writeFileSync(path.join(ROOT, "docs", "faq.md"), faq);
+  writeFileSync(readme, replaceFaqBlock(readFileSync(readme, "utf8"), faq));
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
