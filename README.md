@@ -34,10 +34,12 @@ cheat facts are in the repository:
 - `src/schema.ts` - plain types for `Source`, `Chapter`, `Mission`,
   `Requirement`, `RequirementSet`, `Cheat` and `CheatSet`.
 - `src/validate.ts` - `validateDataset(kind, entries)`, which returns a list of
-  problems instead of throwing, plus `Gta6DataError` for a bad dataset kind.
+  problems instead of throwing, `validateFiles(files)`, which runs it over every
+  file of the dataset, plus `Gta6DataError` for a bad dataset kind.
 - `src/data.ts` - `loadChapters()`, `loadMissions(chapterNumber?, options?)`,
-  `loadRequirements()`, `loadRequirementSet()`, `loadCheats()` and
-  `loadCheatSet()`, which read the JSON files from `data/`.
+  `loadRequirements()`, `loadRequirementSet()`, `loadCheats()`,
+  `loadCheatSet()` and `loadDatasetFiles()`, which read the JSON files from
+  `data/`.
 - `src/progress.ts` - the progress document and pure functions over it:
   `emptyProgress()`, `markMission()`, `unmarkMission()`, `setCount()`,
   `summarize()` and `whatsLeft()`.
@@ -61,7 +63,7 @@ cheat facts are in the repository:
   over those view models and `TrackerStore`, run from source with
   `npx expo start`.
 - `src/cli.ts` - the `gta6` command: `left`, `status`, `done`, `undo`, `set`,
-  `missions`, `search`, `export` and `merge`.
+  `missions`, `search`, `export`, `merge` and `validate`.
 - `src/mcp/server.ts` - the `gta6-mcp` command: a Model Context Protocol server
   over stdio with four read tools and three write tools over the same progress
   file, or read-only when started with `--read-only`.
@@ -132,6 +134,7 @@ is no build step: `npx gta6 left`, or `npm link` once and then `gta6 left`.
 | `gta6 search <words>` | finds a mission, requirement or cheat by name |
 | `gta6 export` | prints a printable checklist, as Markdown or as CSV |
 | `gta6 merge <other-file>` | folds another device's progress file into yours |
+| `gta6 validate` | checks every data file in `data/` |
 
 ```sh
 gta6 done ch1-prologue
@@ -142,6 +145,7 @@ gta6 search cartel heist --spoilers
 gta6 export --format csv --out checklist.csv
 gta6 merge ~/Dropbox/gta6-phone.json
 gta6 status --file ~/gta6.json
+gta6 validate
 ```
 
 The progress file is the `--file <path>` argument if given, else
@@ -151,11 +155,21 @@ a failed write leaves the previous file untouched.
 
 A mission can be named by id (`ch1-gone-fishing`) or by its exact title,
 case-insensitive (`gone fishing`). An unknown or ambiguous name exits with code
-2 and lists the closest ids. Exit code 0 means the command ran, 1 means the
-progress file could not be read or written, 2 means the command line was wrong.
+2 and lists the closest ids. Exit code 0 means the command ran, 1 means
+`validate` found a problem or the progress file could not be read or written, 2
+means the command line was wrong.
 
 Mission titles are spoilers, so the titles of missions past the next unfinished
 one are printed as `Chapter 3, mission 7` unless `--spoilers` is passed.
+
+`gta6 validate` is the one command that reads the dataset instead of your
+progress file. It runs `validateFiles()` over every file `loadDatasetFiles()`
+collects and prints one line per problem, `data/chapters.json: ch1: sources:
+every entry needs at least one source (missing_source)`, so the file, the entry
+id, the field and the code are all on the line. It exits 1 when anything is
+wrong and 0 with a count of the files and entries it checked when the dataset is
+clean, which is what [CONTRIBUTING.md](CONTRIBUTING.md) asks you to run before
+opening a pull request.
 
 `run(argv, io)` in `src/cli.ts` returns `{code, out}` and takes every side
 effect through its `io` argument, so `test/cli.test.ts` drives the commands
@@ -215,7 +229,8 @@ A problem is `{code, field, message}`, where `code` is one of
 `missing_skill_file`, `missing_front_matter`, `missing_name`, `invalid_name`,
 `name_mismatch`, `missing_description`, `description_too_long` or
 `unknown_command`. `test/skillcheck.test.ts` runs the check on the shipped skill
-and on broken skills built in a temporary directory.
+and on broken skills built in a temporary directory, and asserts that the
+shipped skill names every command the command line implements.
 
 ## MCP server
 
@@ -1022,6 +1037,14 @@ Sources:
 - <https://www.redbull.com/us-en/gta-6-cheat-codes>, checked on 2026-11-22
 
 <!-- faq:end -->
+
+## Contributing
+
+[CONTRIBUTING.md](CONTRIBUTING.md) is the page for adding or correcting data:
+what an entry may state, the public `https` source and the `checkedOn` date every
+entry carries, why mission titles are spoilers, why a cheat sequence needs two
+independent sources, and the `npm test`, `npm run docs` and `npx gta6 validate`
+to run before opening a pull request.
 
 ## Data policy
 
