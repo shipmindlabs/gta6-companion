@@ -34,12 +34,18 @@ once and then `gta6 left`.
 | `gta6 search <words>` | finds a mission, requirement or cheat by name |
 | `gta6 export` | writes a printable checklist, as Markdown or as CSV |
 | `gta6 merge <other-file>` | folds a progress file from another device into this one |
+| `gta6 validate` | checks every data file and names the file and entry of a problem |
 
 Examples: `gta6 done "Gone Fishing"`, `gta6 set card-sets 9`, `gta6 search flamingo`.
 
 A printable checklist comes from `gta6 export --format md` or
 `gta6 export --format csv`, which print to stdout unless `--out <path>` names a
 file. Markdown is one task list per chapter, CSV opens in a spreadsheet.
+
+`gta6 validate` is the one command that reads the dataset rather than the
+player's progress: it prints one line per problem with the file, the entry id
+and the field, and exits 1 when anything is wrong, so run it after editing
+anything under `data/`.
 
 A player who tracks GTA 6 on a phone and on a laptop keeps two files:
 `gta6 merge <other-file>` folds the other one in without losing a completion -

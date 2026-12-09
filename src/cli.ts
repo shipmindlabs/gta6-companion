@@ -1,7 +1,13 @@
 #!/usr/bin/env node
 import { readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
 
-import { loadChapters, loadCheats, loadMissions, loadRequirements } from "./data.ts";
+import {
+  loadChapters,
+  loadCheats,
+  loadDatasetFiles,
+  loadMissions,
+  loadRequirements,
+} from "./data.ts";
 import type { ExportFormat } from "./export.ts";
 import { exportChecklist } from "./export.ts";
 import type { MergeResult } from "./merge.ts";
@@ -18,12 +24,14 @@ import {
 import type { SearchData, SearchHit } from "./search.ts";
 import { editDistance, search, storyIndexes } from "./search.ts";
 import type { Chapter, Mission } from "./schema.ts";
-import { Gta6DataError } from "./validate.ts";
+import type { DatasetFile, FileProblem } from "./validate.ts";
+import { Gta6DataError, validateFiles } from "./validate.ts";
 
 export type Io = {
   env: Record<string, string | undefined>;
   now: () => string;
   data: SearchData;
+  datasetFiles: () => DatasetFile[];
   // null when the progress file is not there yet
   readFile: (file: string) => string | null;
   writeFile: (file: string, body: string) => void;
@@ -81,6 +89,7 @@ export const COMMANDS: readonly string[] = [
   "search",
   "export",
   "merge",
+  "validate",
 ];
 
 const USAGE = [
@@ -96,6 +105,7 @@ const USAGE = [
   "  gta6 search <words>            find a mission, requirement or cheat by name",
   "  gta6 export                    print a printable checklist, Markdown or CSV",
   "  gta6 merge <other-file>        fold another device's progress file into yours",
+  "  gta6 validate                  check every data file in data/",
   "",
   "Options:",
   "  --file <path>      progress file; defaults to $GTA6_PROGRESS or ./gta6-progress.json",
@@ -103,8 +113,8 @@ const USAGE = [
   "  --out <path>       write the export to a file instead of stdout",
   "  --spoilers         print titles of missions you have not reached yet",
   "",
-  "Exit codes: 0 ran, 1 the progress file could not be read or written,",
-  "2 the command line was wrong.",
+  "Exit codes: 0 ran, 1 validate found a problem or the progress file could not",
+  "be read or written, 2 the command line was wrong.",
   "",
 ].join("\n");
 
@@ -128,6 +138,7 @@ export function defaultIo(): Io {
       requirements: loadRequirements(),
       cheats: loadCheats(),
     },
+    datasetFiles: loadDatasetFiles,
     readFile: (file) => {
       try {
         return readFileSync(file, "utf8");
@@ -615,7 +626,37 @@ function mergeCommand(args: readonly string[], view: View, file: string): Result
   return { code: 0, out: `${lines.join("\n")}\n` };
 }
 
+function problemLine(problem: FileProblem): string {
+  const where = problem.entryId === "" ? `entry ${problem.index}` : problem.entryId;
+  return `${problem.file}: ${where}: ${problem.field}: ${problem.message} (${problem.code})`;
+}
+
+function validateCommand(io: Io): Result {
+  const files = io.datasetFiles();
+  const problems = validateFiles(files);
+  const entries = files.reduce((total, dataset) => total + dataset.entries.length, 0);
+
+  if (problems.length === 0) {
+    return {
+      code: 0,
+      out: `Checked ${plural(files.length, "data file")}, ${entries} entries: no problems\n`,
+    };
+  }
+
+  const broken = new Set(problems.map((problem) => problem.file)).size;
+  const lines = [
+    ...problems.map(problemLine),
+    `${plural(problems.length, "problem")} in ${broken} of ${plural(files.length, "data file")}`,
+  ];
+
+  return { code: 1, out: `${lines.join("\n")}\n` };
+}
+
 function dispatch(command: string, options: Options, io: Io): Result {
+  if (command === "validate") {
+    return validateCommand(io);
+  }
+
   const args = options.args.slice(1);
   const file = fileFor(options, io);
   const view = viewOf(io, readProgress(io, file), options.spoilers);

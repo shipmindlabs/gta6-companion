@@ -3,7 +3,13 @@ import { test } from "node:test";
 
 import type { Io } from "../src/cli.ts";
 import { run } from "../src/cli.ts";
-import { loadChapters, loadMissions, loadRequirements } from "../src/data.ts";
+import {
+  loadChapters,
+  loadDatasetFiles,
+  loadMissions,
+  loadRequirements,
+} from "../src/data.ts";
+import type { DatasetFile } from "../src/validate.ts";
 
 const NOW = "2026-11-25T12:00:00.000Z";
 const FILE = "gta6-progress.json";
@@ -14,6 +20,8 @@ const data = {
   missions: loadMissions(undefined, { includeOptional: true }),
   requirements: loadRequirements(),
 };
+
+const shippedFiles = loadDatasetFiles();
 
 type Fake = {
   io: Io;
@@ -30,6 +38,7 @@ function fakeIo(
     files?: Record<string, string>;
     env?: Record<string, string | undefined>;
     failWrite?: boolean;
+    datasetFiles?: DatasetFile[];
   } = {},
 ): Fake {
   const files = new Map(Object.entries(options.files ?? {}));
@@ -40,6 +49,7 @@ function fakeIo(
       env: options.env ?? {},
       now: () => NOW,
       data,
+      datasetFiles: () => options.datasetFiles ?? shippedFiles,
       readFile: (file) => files.get(file) ?? null,
       writeFile: (file, body) => {
         if (options.failWrite === true) {
@@ -213,6 +223,59 @@ test("status reports the story and every chapter", () => {
   assert.match(out, /Progress file: gta6-progress\.json/);
   assert.match(out, /1 {2}Just Like Paradise\s+1 of 22/);
   assert.match(out, /5 {2}Top of the World, Ma\s+0 of 7/);
+});
+
+test("validate finds no problem in the shipped data", () => {
+  const { io, files } = fakeIo();
+
+  const result = run(["validate"], io);
+
+  assert.equal(result.code, 0);
+  assert.match(result.out, /Checked \d+ data files, \d+ entries: no problems/);
+  assert.equal(files.size, 0);
+});
+
+test("validate names the file and the entry id of a broken fixture", () => {
+  const broken: DatasetFile[] = [
+    {
+      file: "data/chapters.json",
+      kind: "chapter",
+      entries: [
+        {
+          id: "ch1",
+          number: 1,
+          title: "Just Like Paradise",
+          mandatoryMissions: 22,
+          sources: [],
+        },
+      ],
+    },
+    {
+      file: "data/missions/chapter-1.json",
+      kind: "mission",
+      entries: [
+        {
+          id: "ch1-prologue",
+          chapterId: "ch9",
+          order: 1,
+          title: "Prologue",
+          optional: false,
+          sources: [{ url: "https://example.com/gta6/missions", checkedOn: "2026-11-22" }],
+        },
+      ],
+    },
+  ];
+  const { io } = fakeIo({ datasetFiles: broken });
+
+  const result = run(["validate"], io);
+
+  assert.equal(result.code, 1);
+  assert.match(result.out, /^data\/chapters\.json: ch1: sources: .*\(missing_source\)$/m);
+  assert.match(
+    result.out,
+    /^data\/missions\/chapter-1\.json: ch1-prologue: chapterId: .*\(unknown_chapter\)$/m,
+  );
+  assert.match(result.out, /2 problems in 2 of 2 data files/);
 });
 
 test("no command prints usage and an unknown command exits 2", () => {
