@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import type { Io } from "../src/cli.ts";
-import { run } from "../src/cli.ts";
+import { COMMANDS, run } from "../src/cli.ts";
 import {
   loadChapters,
   loadDatasetFiles,
@@ -14,6 +14,7 @@ import type { DatasetFile } from "../src/validate.ts";
 const NOW = "2026-11-25T12:00:00.000Z";
 const FILE = "gta6-progress.json";
 const TEMP = `${FILE}.tmp`;
+const SOURCE = { url: "https://example.com/gta6", checkedOn: "2026-11-22" };
 
 const data = {
   chapters: loadChapters(),
@@ -278,6 +279,149 @@ test("validate names the file and the entry id of a broken fixture", () => {
   assert.match(result.out, /2 problems in 2 of 2 data files/);
 });
 
+test("validate reads no progress file at all", () => {
+  const { io, files } = fakeIo({ files: { [FILE]: "{ not json" } });
+
+  const result = run(["validate", "--file", FILE, "--spoilers"], io);
+
+  assert.equal(result.code, 0);
+  assert.match(result.out, /no problems/);
+  assert.equal(files.get(FILE), "{ not json");
+  assert.equal(files.size, 1);
+});
+
+test("validate over an empty dataset says it checked nothing", () => {
+  const { io } = fakeIo({ datasetFiles: [] });
+
+  const result = run(["validate"], io);
+
+  assert.equal(result.code, 0);
+  assert.equal(result.out, "Checked 0 data files, 0 entries: no problems\n");
+});
+
+test("validate counts one problem and one file in the singular", () => {
+  const broken: DatasetFile[] = [
+    {
+      file: "data/chapters.json",
+      kind: "chapter",
+      entries: [
+        { id: "ch1", number: 1, title: "Just Like Paradise", mandatoryMissions: 22, sources: [] },
+      ],
+    },
+  ];
+  const { io } = fakeIo({ datasetFiles: broken });
+
+  const result = run(["validate"], io);
+
+  assert.equal(result.code, 1);
+  assert.match(result.out, /^1 problem in 1 of 1 data file$/m);
+});
+
+test("validate counts the broken files, not the problems", () => {
+  const broken: DatasetFile[] = [
+    {
+      file: "data/chapters.json",
+      kind: "chapter",
+      entries: [
+        {
+          id: "ch1",
+          number: 1,
+          title: "Just Like Paradise",
+          mandatoryMissions: 22,
+          sources: [SOURCE],
+        },
+      ],
+    },
+    {
+      file: "data/requirements.json",
+      kind: "requirement",
+      entries: [
+        {
+          id: "vaults",
+          category: "crime",
+          title: "Vaults",
+          needed: 9,
+          total: 8,
+          unit: "vaults",
+          strict: false,
+          sources: [SOURCE],
+        },
+        {
+          id: "vaults",
+          category: "crime",
+          title: "Vaults",
+          needed: 8,
+          total: 8,
+          unit: "vaults",
+          strict: true,
+          sources: [SOURCE],
+        },
+      ],
+    },
+    {
+      file: "data/cheats.json",
+      kind: "cheat",
+      entries: [
+        {
+          id: "cash-250000",
+          name: "$250,000",
+          unlock: "story-complete",
+          input: null,
+          inputStatus: "unverified",
+          sources: [SOURCE],
+        },
+      ],
+    },
+  ];
+  const { io } = fakeIo({ datasetFiles: broken });
+
+  const result = run(["validate"], io);
+
+  assert.equal(result.code, 1);
+  assert.match(result.out, /^data\/requirements\.json: vaults: needed: .*\(needed_over_total\)$/m);
+  assert.match(result.out, /^data\/requirements\.json: vaults: id: .*\(duplicate_id\)$/m);
+  assert.ok(!result.out.includes("data/chapters.json"));
+  assert.ok(!result.out.includes("data/cheats.json"));
+  assert.match(result.out, /2 problems in 1 of 3 data files\n$/);
+});
+
+test("validate points at the index of an entry with no id", () => {
+  const broken: DatasetFile[] = [
+    {
+      file: "data/chapters.json",
+      kind: "chapter",
+      entries: [
+        {
+          id: "ch1",
+          number: 1,
+          title: "Just Like Paradise",
+          mandatoryMissions: 22,
+          sources: [SOURCE],
+        },
+        { id: "", number: 2, title: "Paradise Lost", mandatoryMissions: 11, sources: [SOURCE] },
+      ],
+    },
+  ];
+  const { io } = fakeIo({ datasetFiles: broken });
+
+  const result = run(["validate"], io);
+
+  assert.equal(result.code, 1);
+  assert.match(result.out, /^data\/chapters\.json: entry 1: id: .*\(empty_field\)$/m);
+});
+
+test("validate reports an unknown dataset kind as a command line error", () => {
+  const files = [
+    { file: "data/vehicles.json", kind: "vehicle", entries: [] },
+  ] as unknown as DatasetFile[];
+  const { io } = fakeIo({ datasetFiles: files });
+
+  const result = run(["validate"], io);
+
+  assert.equal(result.code, 2);
+  assert.match(result.out, /unknown dataset kind: vehicle/);
+});
+
 test("no command prints usage and an unknown command exits 2", () => {
   const { io } = fakeIo();
 
@@ -292,4 +436,11 @@ test("no command prints usage and an unknown command exits 2", () => {
   const option = run(["left", "--everything"], io);
   assert.equal(option.code, 2);
   assert.match(option.out, /unknown option: --everything/);
+});
+
+test("validate is a known command and the usage names it", () => {
+  const { io } = fakeIo();
+
+  assert.ok(COMMANDS.includes("validate"));
+  assert.match(run(["--help"], io).out, /gta6 validate {2,}check every data file/);
 });
