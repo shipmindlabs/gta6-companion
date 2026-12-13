@@ -9,7 +9,7 @@ import {
   loadMissions,
   loadRequirements,
 } from "../src/data.ts";
-import type { DatasetFile } from "../src/validate.ts";
+import type { DatasetFile, FileProblem } from "../src/validate.ts";
 
 const NOW = "2026-11-25T12:00:00.000Z";
 const FILE = "gta6-progress.json";
@@ -32,6 +32,12 @@ type Fake = {
 type SavedProgress = {
   missions: Record<string, string>;
   counts: Record<string, number>;
+};
+
+type ValidateReport = {
+  files: number;
+  entries: number;
+  problems: FileProblem[];
 };
 
 function fakeIo(
@@ -422,6 +428,78 @@ test("validate reports an unknown dataset kind as a command line error", () => {
   assert.match(result.out, /unknown dataset kind: vehicle/);
 });
 
+test("validate --json reports a clean dataset as one document", () => {
+  const { io, files } = fakeIo();
+
+  const result = run(["validate", "--json"], io);
+
+  assert.equal(result.code, 0);
+
+  const report = JSON.parse(result.out) as ValidateReport;
+  assert.equal(report.files, shippedFiles.length);
+  assert.equal(
+    report.entries,
+    shippedFiles.reduce((total, dataset) => total + dataset.entries.length, 0),
+  );
+  assert.deepEqual(report.problems, []);
+  assert.equal(files.size, 0);
+});
+
+test("validate --json carries one object per problem and still exits 1", () => {
+  const broken: DatasetFile[] = [
+    {
+      file: "data/chapters.json",
+      kind: "chapter",
+      entries: [
+        {
+          id: "ch1",
+          number: 1,
+          title: "Just Like Paradise",
+          mandatoryMissions: 22,
+          sources: [],
+        },
+        { id: "", number: 2, title: "Paradise Lost", mandatoryMissions: 11, sources: [SOURCE] },
+      ],
+    },
+  ];
+  const { io } = fakeIo({ datasetFiles: broken });
+
+  const result = run(["validate", "--json"], io);
+
+  assert.equal(result.code, 1);
+
+  const report = JSON.parse(result.out) as ValidateReport;
+  assert.equal(report.files, 1);
+  assert.equal(report.entries, 2);
+  assert.deepEqual(report.problems, [
+    {
+      file: "data/chapters.json",
+      code: "missing_source",
+      index: 0,
+      entryId: "ch1",
+      field: "sources",
+      message: "every entry needs at least one source",
+    },
+    {
+      file: "data/chapters.json",
+      code: "empty_field",
+      index: 1,
+      entryId: "",
+      field: "id",
+      message: "id must be a non-empty string",
+    },
+  ]);
+});
+
+test("validate --json over an empty dataset is an empty report", () => {
+  const { io } = fakeIo({ datasetFiles: [] });
+
+  const result = run(["validate", "--json"], io);
+
+  assert.equal(result.code, 0);
+  assert.deepEqual(JSON.parse(result.out), { files: 0, entries: 0, problems: [] });
+});
+
 test("no command prints usage and an unknown command exits 2", () => {
   const { io } = fakeIo();
 
@@ -443,4 +521,5 @@ test("validate is a known command and the usage names it", () => {
 
   assert.ok(COMMANDS.includes("validate"));
   assert.match(run(["--help"], io).out, /gta6 validate {2,}check every data file/);
+  assert.match(run(["--help"], io).out, /--json {2,}print the validate report as JSON/);
 });

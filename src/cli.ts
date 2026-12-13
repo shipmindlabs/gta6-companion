@@ -50,6 +50,7 @@ type Options = {
   format: string | null;
   out: string | null;
   spoilers: boolean;
+  json: boolean;
   help: boolean;
   args: string[];
   bad: string | null;
@@ -112,6 +113,7 @@ const USAGE = [
   "  --format <md|csv>  export format; md by default",
   "  --out <path>       write the export to a file instead of stdout",
   "  --spoilers         print titles of missions you have not reached yet",
+  "  --json             print the validate report as JSON",
   "",
   "Exit codes: 0 ran, 1 validate found a problem or the progress file could not",
   "be read or written, 2 the command line was wrong.",
@@ -167,6 +169,7 @@ function parse(argv: readonly string[]): Options {
     format: null,
     out: null,
     spoilers: false,
+    json: false,
     help: false,
     args: [],
     bad: null,
@@ -177,6 +180,8 @@ function parse(argv: readonly string[]): Options {
 
     if (token === "--spoilers") {
       options.spoilers = true;
+    } else if (token === "--json") {
+      options.json = true;
     } else if (token === "--help" || token === "-h") {
       options.help = true;
     } else if (token === "--file") {
@@ -631,10 +636,18 @@ function problemLine(problem: FileProblem): string {
   return `${problem.file}: ${where}: ${problem.field}: ${problem.message} (${problem.code})`;
 }
 
-function validateCommand(io: Io): Result {
+function validateCommand(io: Io, options: Options): Result {
   const files = io.datasetFiles();
   const problems = validateFiles(files);
   const entries = files.reduce((total, dataset) => total + dataset.entries.length, 0);
+
+  if (options.json) {
+    const report = { files: files.length, entries, problems };
+    return {
+      code: problems.length === 0 ? 0 : 1,
+      out: `${JSON.stringify(report, null, 2)}\n`,
+    };
+  }
 
   if (problems.length === 0) {
     return {
@@ -654,7 +667,7 @@ function validateCommand(io: Io): Result {
 
 function dispatch(command: string, options: Options, io: Io): Result {
   if (command === "validate") {
-    return validateCommand(io);
+    return validateCommand(io, options);
   }
 
   const args = options.args.slice(1);
