@@ -44,6 +44,15 @@ export type { MergeResult } from "./merge.ts";
 export { mergeProgress } from "./merge.ts";
 export type { SearchData, SearchHit, SearchKind, SearchOptions } from "./search.ts";
 export { search } from "./search.ts";
+export type {
+  SourceGroup,
+  SourceRef,
+  SourceReport,
+  SourceReportOptions,
+  SourceUse,
+  SourcedEntry,
+} from "./sources.ts";
+export { loadSourceGroups, sourceReport } from "./sources.ts";
 export type { SkillProblem } from "./skillcheck.ts";
 export { checkSkill } from "./skillcheck.ts";
 export type {
