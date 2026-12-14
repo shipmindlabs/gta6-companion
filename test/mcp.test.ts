@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { loadChapters, loadMissions, loadRequirements } from "../src/data.ts";
+import { loadChapters, loadCheatSet, loadMissions, loadRequirements } from "../src/data.ts";
 import type { JsonRpcResponse, ServerContext } from "../src/mcp/server.ts";
 import { createContext, handle, readOnlyMode } from "../src/mcp/server.ts";
 import type { Progress, ProgressData } from "../src/progress.ts";
@@ -14,8 +14,15 @@ const data: ProgressData = {
   missions: loadMissions(undefined, { includeOptional: true }),
   requirements: loadRequirements(),
 };
+const cheats = loadCheatSet();
 
-const READ_TOOLS = ["gta6_whats_left", "gta6_status", "gta6_mission", "gta6_requirements"];
+const READ_TOOLS = [
+  "gta6_whats_left",
+  "gta6_status",
+  "gta6_mission",
+  "gta6_requirements",
+  "gta6_cheats",
+];
 const WRITE_TOOLS = ["gta6_mark_done", "gta6_undo", "gta6_set_count"];
 
 type ToolCallResult = {
@@ -41,6 +48,7 @@ function store(start: Progress = emptyProgress(NOW)): Store {
   return {
     ctx: {
       data,
+      cheats,
       loadProgress: () => kept,
       saveProgress: (next) => {
         kept = next;
@@ -55,7 +63,7 @@ function context(progress: Progress = emptyProgress(NOW)): ServerContext {
 }
 
 function readOnlyContext(progress: Progress = emptyProgress(NOW)): ServerContext {
-  return { data, loadProgress: () => progress };
+  return { data, cheats, loadProgress: () => progress };
 }
 
 function request(method: string, params?: unknown, id: string | number = 1): string {
@@ -179,6 +187,7 @@ test("an unknown method is -32601 and bad params are -32602", () => {
 test("a tool that cannot do its work answers with isError, not a protocol error", () => {
   const broken: ServerContext = {
     data,
+    cheats,
     loadProgress: () => {
       throw new Error("could not read gta6-progress.json");
     },
@@ -211,6 +220,45 @@ test("gta6_status and gta6_requirements read the progress document", () => {
   const unmet = textOf(callTool("gta6_requirements", { onlyUnmet: true }, context(progress)));
   assert.ok(!unmet.includes("- vaults:"));
   assert.ok(unmet.includes("- card-sets: Card sets, 0 of 15 sets, 15 left"));
+});
+
+test("gta6_cheats gives the unlock and never names an unverified sequence", () => {
+  const text = textOf(callTool("gta6_cheats"));
+
+  assert.ok(
+    text.startsWith(`Cheats: ${String(cheats.cheats.length)} of ${String(cheats.total)} in the dataset.`),
+  );
+  assert.match(text, /Progress tab of the pause menu/);
+  assert.match(text, /Entered on the d-pad on PlayStation 5 and Xbox Series X\|S\./);
+  assert.match(text, /no PC version is announced/);
+  assert.match(text, /- cash-250000: \$250,000, unlocks story-complete, input unverified/);
+  assert.ok(
+    text.includes(
+      `The other ${String(cheats.total - cheats.cheats.length)} cheats are not in the dataset yet.`,
+    ),
+  );
+
+  const confirmed: ServerContext = {
+    ...context(),
+    cheats: {
+      ...cheats,
+      cheats: [
+        {
+          id: "cycle-weather",
+          name: "Cycle Weather",
+          unlock: "story-complete",
+          input: "Up, Down, Left, Right",
+          inputStatus: "confirmed",
+          sources: [],
+        },
+      ],
+    },
+  };
+
+  assert.match(
+    textOf(callTool("gta6_cheats", {}, confirmed)),
+    /- cycle-weather: Cycle Weather, unlocks story-complete, Up, Down, Left, Right/,
+  );
 });
 
 test("gta6_mark_done advances what is left and marking twice changes nothing", () => {
@@ -295,6 +343,7 @@ test("a read-only server hides the write tools and refuses a write", () => {
   }
 
   assert.match(textOf(callTool("gta6_status", {}, ctx)), /Story: 0 of 91 done/);
+  assert.match(textOf(callTool("gta6_cheats", {}, ctx)), /Cheats: 4 of 61 in the dataset/);
 });
 
 test("--read-only and GTA6_READ_ONLY=1 take the writer away", () => {

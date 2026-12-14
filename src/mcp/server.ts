@@ -3,7 +3,7 @@ import { readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import process from "node:process";
 import { pathToFileURL } from "node:url";
 
-import { loadChapters, loadMissions, loadRequirements } from "../data.ts";
+import { loadChapters, loadCheatSet, loadMissions, loadRequirements } from "../data.ts";
 import type { Progress, ProgressData, RequirementProgress } from "../progress.ts";
 import {
   emptyProgress,
@@ -13,7 +13,7 @@ import {
   unmarkMission,
   whatsLeft,
 } from "../progress.ts";
-import type { Mission, Requirement } from "../schema.ts";
+import type { CheatSet, Mission, Requirement } from "../schema.ts";
 import type { SearchData } from "../search.ts";
 import { editDistance, search, storyIndexes } from "../search.ts";
 
@@ -40,6 +40,7 @@ const INVALID_PARAMS = -32602;
 
 export type ServerContext = {
   data: ProgressData;
+  cheats: CheatSet;
   loadProgress: () => Progress;
   // absent when the server runs read-only: the write tools are then left out of
   // tools/list and refuse the call
@@ -354,6 +355,35 @@ function requirementsTool(args: Record<string, unknown>, ctx: ServerContext): st
   return lines.join("\n");
 }
 
+function cheatsTool(_args: Record<string, unknown>, ctx: ServerContext): string {
+  const set = ctx.cheats;
+  const listed = set.cheats.length;
+  const missing = Math.max(0, set.total - listed);
+
+  const lines = [
+    `Cheats: ${String(listed)} of ${String(set.total)} in the dataset.`,
+    set.unlock,
+    `Entered on the ${set.inputDevice} on ${set.platforms.join(" and ")}.${
+      set.pcInputs ? "" : " There are no PC inputs, because no PC version is announced."
+    }`,
+  ];
+
+  for (const cheat of set.cheats) {
+    const head = `- ${cheat.id}: ${cheat.name}, unlocks ${cheat.unlock}`;
+    lines.push(
+      cheat.input === null || cheat.inputStatus === "unverified"
+        ? `${head}, input unverified: no sequence is published until two sources report the same one`
+        : `${head}, ${cheat.input}`,
+    );
+  }
+
+  if (missing > 0) {
+    lines.push(`The other ${String(missing)} cheats are not in the dataset yet.`);
+  }
+
+  return lines.join("\n");
+}
+
 function markDoneTool(args: Record<string, unknown>, ctx: ServerContext): string {
   const name = stringArg(args, "mission");
   const save = saver(ctx);
@@ -499,6 +529,15 @@ const TOOLS: readonly Tool[] = [
     annotations: { title: "GTA 6 100% requirements", readOnlyHint: true },
     write: false,
     run: requirementsTool,
+  },
+  {
+    name: "gta6_cheats",
+    description:
+      "The GTA 6 cheats in the dataset: how cheats unlock, which device they are entered on, and the button sequence of a cheat two sources agree on. An unverified cheat is reported as unverified rather than given a sequence.",
+    inputSchema: { type: "object", properties: {}, additionalProperties: false },
+    annotations: { title: "GTA 6 cheats", readOnlyHint: true },
+    write: false,
+    run: cheatsTool,
   },
   {
     name: "gta6_mark_done",
@@ -721,13 +760,15 @@ export function createContext(
     missions: loadMissions(undefined, { includeOptional: true }),
     requirements: loadRequirements(),
   };
+  const cheats = loadCheatSet();
 
   if (readOnlyMode(argv, env)) {
-    return { data, loadProgress: () => readProgress(file) };
+    return { data, cheats, loadProgress: () => readProgress(file) };
   }
 
   return {
     data,
+    cheats,
     loadProgress: () => readProgress(file),
     saveProgress: (progress) => {
       writeProgress(file, progress);

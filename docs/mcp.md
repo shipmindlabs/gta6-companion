@@ -2,9 +2,10 @@
 
 `src/mcp/server.ts` is a Model Context Protocol server over stdio: newline
 delimited JSON-RPC 2.0, no dependencies, no build step. It answers from the data
-in this repository - the five chapters, the 91 story missions and the 100%
-completion requirements - and it reads and writes the same progress file as the
-`gta6` command line, so an assistant sees the checklist you keep yourself.
+in this repository - the five chapters, the 91 story missions, the 100%
+completion requirements and the cheats - and it reads and writes the same
+progress file as the `gta6` command line, so an assistant sees the checklist you
+keep yourself.
 
 ## Run it locally
 
@@ -51,7 +52,7 @@ an absolute path for the progress file instead of relying on the default.
 Started with `--read-only`, or with `GTA6_READ_ONLY=1` in the environment, the
 server has no writer: `tools/list` leaves the three write tools out, and a call
 for one of them comes back as a result with `isError: true` saying the server
-was started read-only. The four read tools work as usual. Use it when an
+was started read-only. The five read tools work as usual. Use it when an
 assistant should answer about your progress but never change the file.
 
 ## Claude Code
@@ -123,6 +124,7 @@ Add `"--read-only"` to `args` for the read-only form.
 | `gta6_status` | none | story and per-chapter progress, plus requirements met |
 | `gta6_mission` | `query`, `spoilers?` | up to five matching missions with position and state |
 | `gta6_requirements` | `onlyUnmet?` | requirements with `have`, `needed` and what is left |
+| `gta6_cheats` | none | the cheats in the dataset, how they unlock, and the input where it is verified |
 | `gta6_mark_done` | `mission` | marks a mission done, with the new chapter and story counts |
 | `gta6_undo` | `mission` | takes a mission back off the done list |
 | `gta6_set_count` | `requirement`, `count` | records a requirement count and what is left of it |
@@ -137,6 +139,11 @@ Mission titles are spoilers, so `gta6_mission` reports only the position of a
 mission you have not reached (`Chapter 3, mission 26, story mission 59 of 91,
 not done, title withheld`) unless `spoilers: true` is passed, and
 `gta6_whats_left` names the missions after the next one only with the same flag.
+
+`gta6_cheats` reads `data/cheats.json` rather than the progress file. It gives a
+button sequence only for an entry two independent sources agree on; while an
+entry is `unverified` it says so instead, so an assistant has nothing to recite
+from memory.
 
 ## Example questions
 
@@ -161,6 +168,18 @@ chapter.
 
 "Which GTA 6 collectibles am I still missing?" - `gta6_requirements` with
 `onlyUnmet: true`.
+
+"How do I unlock cheats in GTA 6?" - `gta6_cheats`, the unlock, the input device
+and the four cheats the dataset carries:
+
+```text
+Cheats: 4 of 61 in the dataset.
+A Cheats entry appears in the Progress tab of the pause menu after the final story mission, so no cheat can be used from the start.
+Entered on the d-pad on PlayStation 5 and Xbox Series X|S. There are no PC inputs, because no PC version is announced.
+- cash-250000: $250,000, unlocks story-complete, input unverified: no sequence is published until two sources report the same one
+- ... one line per cheat
+The other 57 cheats are not in the dataset yet.
+```
 
 "I just finished Moses, tick it off." - `gta6_mark_done`, which answers with the
 new counts, `Chapter 2: 5 of 11, story 27 of 91`, and the mission after it.
